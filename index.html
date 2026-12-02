@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <title>Velora — Movies</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><span>V</span> VELORA</a>
+    <nav>
+      <button class="nav-btn active" data-view="catalogue">Movies</button>
+      <button class="nav-btn" data-view="premium">Premium</button>
+      <button class="nav-btn" data-view="favorites">Favorites</button>
+      <button class="nav-btn hidden" id="adminNav" data-view="admin">Admin</button>
+    </nav>
+    <div class="account" id="accountArea"><button class="outline" id="openAuth">Login</button></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">YOUR PRIVATE MOVIE LIBRARY</p>
+        <h1>Stories worth<br><em>keeping.</em></h1>
+        <p class="muted">Discover your next favourite movie.</p>
+        <button class="gold-btn" data-jump="catalogue">Explore Movies</button>
+      </div>
+      <div class="hero-art"><div class="hero-orbit"></div><div class="hero-v">V</div><div class="hero-caption">CINEMA · COLLECTION · VELORA</div></div>
+    </section>
+
+    <section class="view" id="catalogueView">
+      <div class="section-head"><div><p class="eyebrow">THE COLLECTION</p><h2>Explore movies</h2></div>
+        <div class="filters"><input id="searchInput" placeholder="Search movies..."><select id="genreFilter"><option value="">All genres</option></select></div>
+      </div>
+      <div id="movieGrid" class="movie-grid"><div class="empty">Loading movies…</div></div>
+    </section>
+
+    <section class="view hidden" id="premiumView">
+      <div class="section-head"><div><p class="eyebrow">UNLOCK THE COLLECTION</p><h2>Choose membership</h2></div></div>
+      <div class="plans">
+        <article class="plan"><p class="eyebrow">STARTER</p><h3>7 Days</h3><p class="plan-price" id="price7">₹—</p><button class="gold-btn" data-plan="7">Choose 7 days</button></article>
+        <article class="plan featured"><p class="eyebrow">MOST POPULAR</p><h3>30 Days</h3><p class="plan-price" id="price30">₹—</p><button class="gold-btn" data-plan="30">Choose 30 days</button></article>
+        <article class="plan"><p class="eyebrow">BEST VALUE</p><h3>90 Days</h3><p class="plan-price" id="price90">₹—</p><button class="gold-btn" data-plan="90">Choose 90 days</button></article>
+      </div>
+      <div class="payment-panel">
+        <div><p class="eyebrow">MANUAL UPI PAYMENT</p><h3 id="paymentTitle">Select a plan to continue</h3><p class="muted">UPI ID: <strong id="upiId"></strong></p><button class="outline" id="copyUpi">Copy UPI ID</button></div>
+        <form id="paymentForm" class="stack hidden">
+          <input type="hidden" id="selectedPlan">
+          <label>Amount (₹)<input id="paymentAmount" type="number" readonly></label>
+          <label>UPI UTR / Transaction ID<input id="utrInput" required maxlength="80" placeholder="Enter UTR number"></label>
+          <button class="gold-btn" type="submit">Submit payment request</button>
+          <p class="tiny muted">Your request stays pending until the admin verifies the payment.</p>
+        </form>
+      </div>
+      <div class="section-head compact"><div><p class="eyebrow">ACCOUNT</p><h2>My membership</h2></div></div>
+      <div id="membershipInfo" class="info-panel">Login to view membership status.</div>
+      <div id="myPayments" class="info-panel"></div>
+    </section>
+
+    <section class="view hidden" id="favoritesView"><div class="section-head"><div><p class="eyebrow">SAVED FOR LATER</p><h2>Your favorites</h2></div></div><div id="favoriteGrid" class="movie-grid"></div></section>
+
+    <section class="view hidden" id="adminView">
+      <div class="section-head"><div><p class="eyebrow">CONTROL ROOM</p><h2>Admin panel</h2></div><span class="pill">ADMIN ACCESS</span></div>
+      <div class="admin-layout">
+        <form id="movieForm" class="panel stack">
+          <h3>Add a movie</h3>
+          <label>Movie title<input id="movieTitle" required></label>
+          <label>Description<textarea id="movieDescription" rows="3"></textarea></label>
+          <div class="two"><label>Release year<input id="movieYear" type="number" min="1888" max="2100"></label><label>Genre<input id="movieGenre" placeholder="Action, Drama"></label></div>
+          <div class="two"><label>Language<input id="movieLanguage" placeholder="Hindi"></label><label>Rating<input id="movieRating" type="number" min="0" max="10" step="0.1"></label></div>
+          <div class="two"><label>Quality<input id="movieQuality" placeholder="1080p"></label><label>File size<input id="movieSize" placeholder="1.2 GB"></label></div>
+          <label>Poster image<input id="moviePoster" type="file" accept="image/*" required></label>
+          <label>Authorized download URL<input id="movieDownload" type="url" required placeholder="https://..."></label>
+          <label class="check"><input id="moviePremium" type="checkbox"> Premium movie</label>
+          <label class="check"><input id="movieFeatured" type="checkbox"> Featured movie</label>
+          <label class="check"><input id="movieVisible" type="checkbox" checked> Visible in catalogue</label>
+          <button class="gold-btn" type="submit">Save movie</button>
+        </form>
+        <div class="panel">
+          <h3>Payment requests</h3><div id="adminPayments" class="request-list">Loading…</div>
+          <h3 class="spaced">Manage catalogue</h3><div id="adminMovies" class="request-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer><span>VELORA</span><span>Only use download links you own or are authorized to distribute.</span></footer>
+
+  <dialog id="authDialog">
+    <form method="dialog" class="dialog-close"><button class="close-btn" aria-label="Close">×</button></form>
+    <p class="eyebrow">WELCOME TO VELORA</p><h2 id="authHeading">Login</h2>
+    <form id="authForm" class="stack">
+      <label>Email<input id="authEmail" type="email" required autocomplete="email"></label>
+      <label>Password<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button class="gold-btn" id="authSubmit" type="submit">Login</button>
+    </form>
+    <p class="tiny muted" id="authToggleText">New here? <button class="text-btn" id="toggleAuth" type="button">Create account</button></p>
+    <p class="tiny muted">Never share your password or OTP with anyone.</p>
+  </dialog>
+  <dialog id="movieDialog"><div id="movieDetail"></div><form method="dialog"><button class="outline">Close</button></form></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
