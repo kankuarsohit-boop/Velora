@@ -94,15 +94,36 @@
   <dialog id="authDialog">
     <form method="dialog" class="dialog-close"><button class="close-btn" aria-label="Close">×</button></form>
     <p class="eyebrow">WELCOME TO VELORA</p><h2 id="authHeading">Login</h2>
-    <form id="authForm" class="stack">
-      <label>Email<input id="authEmail" type="email" required autocomplete="email"></label>
-      <label>Password<input id="authPassword" type="password" required minlength="6" autocomplete="current-password"></label>
-      <button class="gold-btn" id="authSubmit" type="submit">Login</button>
+
+    <div class="actions auth-tabs">
+      <button class="outline active" id="emailTab" type="button">Email OTP</button>
+      <button class="outline" id="phoneTab" type="button">Mobile OTP</button>
+      <button class="outline" id="adminTab" type="button">Admin</button>
+    </div>
+
+    <p class="tiny muted" id="authHelp">New users can verify an email OTP to create an account.</p>
+
+    <form id="otpSendForm" class="stack">
+      <label id="otpContactLabel">Email address<input id="otpContact" type="email" required autocomplete="email" placeholder="name@example.com"></label>
+      <button class="gold-btn" id="sendOtpBtn" type="submit">Send Email OTP</button>
     </form>
-    <p class="tiny muted" id="authToggleText">New here? <button class="text-btn" id="toggleAuth" type="button">Create account</button></p>
+
+    <form id="otpVerifyForm" class="stack hidden">
+      <label>One-time password<input id="otpCode" type="text" required inputmode="numeric" autocomplete="one-time-code" placeholder="Enter OTP"></label>
+      <button class="gold-btn" type="submit">Verify OTP &amp; Login</button>
+      <button class="text-btn" id="resendOtp" type="button">Resend OTP</button>
+    </form>
+
+    <form id="adminAuthForm" class="stack hidden">
+      <label>Admin email<input id="adminEmail" type="email" required autocomplete="username"></label>
+      <label>Admin password<input id="adminPassword" type="password" required autocomplete="current-password"></label>
+      <button class="gold-btn" type="submit">Admin Login</button>
+    </form>
+
     <p class="tiny muted">Never share your password or OTP with anyone.</p>
   </dialog>
   <dialog id="movieDialog"><div id="movieDetail"></div><form method="dialog"><button class="outline">Close</button></form></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
-</html>
+  </html>
+  
