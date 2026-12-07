@@ -2,7 +2,7 @@
   const cfg = window.VELORA_CONFIG || {};
   const $ = (id) => document.getElementById(id);
   const client = window.supabase?.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
-  let currentUser = null, isAdmin = false, authMode = "login", movies = [], selectedMovie = null;
+  let currentUser = null, isAdmin = false, otpChannel = "email", otpDestination = "", movies = [], selectedMovie = null;
   const money = n => `₹${Number(n).toLocaleString("en-IN")}`;
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",3200)}
@@ -10,11 +10,25 @@
   function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.add("hidden"));$(name+"View")?.classList.remove("hidden");document.querySelectorAll(".nav-btn").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="favorites")loadFavorites();if(name==="premium")loadMembership();if(name==="admin"&&isAdmin)loadAdmin()}
   async function sessionRefresh(){
     if(!requireClient())return;
-    const {data:{session}}=await client.auth.getSession();currentUser=session?.user||null;
-    isAdmin=false;
-    if(currentUser){const {data,error}=await client.from("profiles").select("role").eq("id",currentUser.id).maybeSingle();if(!error)isAdmin=data?.role==="admin"}
-    $("adminNav").classList.toggle("hidden",!isAdmin);
-    $("accountArea").innerHTML=currentUser?`<span class="tiny">${esc(currentUser.email)}</span> <button class="outline" id="logoutBtn">Logout</button>`:`<button class="outline" id="openAuth">Login</button>`;
+    try {
+      const {data:{session},error:sessionError}=await client.auth.getSession();
+      if(sessionError) throw sessionError;
+      currentUser=session?.user||null;
+      isAdmin=false;
+      // Admin status is read only from the protected database profile, never from user input.
+      if(currentUser){
+        const {data,error}=await client.from("profiles").select("role").eq("id",currentUser.id).maybeSingle();
+        if(error) console.error("Profile role lookup failed:",error.message);
+        isAdmin=!error && data?.role==="admin";
+      }
+      $("adminNav").classList.toggle("hidden",!isAdmin);
+      const accountLabel=currentUser?.email||currentUser?.phone||"Account";
+      $("accountArea").innerHTML=currentUser?`<span class="tiny">${esc(accountLabel)}</span> <button class="outline" id="logoutBtn">Logout</button>`:`<button class="outline" id="openAuth">Login</button>`;
+    } catch(error) {
+      console.error("Session refresh failed:",error);
+      toast("Login status load nahi hua. Page refresh karein.");
+      return;
+    }
     $("openAuth")?.addEventListener("click",()=> $("authDialog").showModal());
     $("logoutBtn")?.addEventListener("click",async()=>{await client.auth.signOut();toast("Logged out");await sessionRefresh();showView("catalogue")});
     await loadMovies();
@@ -114,12 +128,20 @@
     document.querySelectorAll("[data-jump]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.jump)));
     document.querySelectorAll("[data-plan]").forEach(b=>b.addEventListener("click",()=>selectPlan(Number(b.dataset.plan))));
     $("searchInput").addEventListener("input",filterMovies);$("genreFilter").addEventListener("change",filterMovies);
-    $("authForm").addEventListener("submit",async e=>{e.preventDefault();if(!requireClient())return;const email=$("authEmail").value,password=$("authPassword").value;const result=authMode==="login"?await client.auth.signInWithPassword({email,password}):await client.auth.signUp({email,password});if(result.error){toast(result.error.message);return}toast(authMode==="login"?"Login successful":"Account created. Email confirmation may be required.");$("authDialog").close();await sessionRefresh()});
-    $("toggleAuth").onclick=()=>{authMode=authMode==="login"?"signup":"login";$("authHeading").textContent=authMode==="login"?"Login":"Create account";$("authSubmit").textContent=authMode==="login"?"Login":"Sign up";$("toggleAuth").textContent=authMode==="login"?"Create account":"Login"};
+    function setAuthTab(channel){otpChannel=channel;$("emailTab").classList.toggle("active",channel==="email");$("phoneTab").classList.toggle("active",channel==="phone");$("adminTab").classList.toggle("active",channel==="admin");$("otpSendForm").classList.toggle("hidden",channel==="admin");$("otpVerifyForm").classList.add("hidden");$("adminAuthForm").classList.toggle("hidden",channel!=="admin");$("authHelp").textContent=channel==="phone"?"Mobile OTP ke liye SMS provider Supabase mein configure hona zaroori hai.":channel==="email"?"New users OTP verify karte hi account bana sakte hain.":"Admin ka existing email/password login yahin se hoga.";if(channel!=="admin"){$("otpContactLabel").innerHTML=channel==="email"?'Email address<input id="otpContact" type="email" required autocomplete="email" placeholder="name@example.com">':'Mobile number<input id="otpContact" type="tel" required autocomplete="tel" placeholder="+919876543210">';$("sendOtpBtn").textContent=channel==="email"?"Send Email OTP":"Send SMS OTP"}}
+    $("emailTab").onclick=()=>setAuthTab("email");$("phoneTab").onclick=()=>setAuthTab("phone");$("adminTab").onclick=()=>setAuthTab("admin");
+    $("otpSendForm").addEventListener("submit",async e=>{e.preventDefault();if(!requireClient())return;otpDestination=$("otpContact").value.trim();const payload=otpChannel==="email"?{email:otpDestination,options:{shouldCreateUser:true}}:{phone:otpDestination,options:{shouldCreateUser:true}};const {error}=await client.auth.signInWithOtp(payload);if(error){toast("OTP send nahi hua: "+error.message);return}$("otpSendForm").classList.add("hidden");$("otpVerifyForm").classList.remove("hidden");toast(otpChannel==="email"?"Email OTP bhej diya gaya.":"SMS OTP bhej diya gaya.")});
+    $("otpVerifyForm").addEventListener("submit",async e=>{e.preventDefault();if(!requireClient())return;const token=$("otpCode").value.trim();if(!token){toast("OTP enter karein.");return}const payload=otpChannel==="email"?{email:otpDestination,token,type:"email"}:{phone:otpDestination,token,type:"sms"};const {error}=await client.auth.verifyOtp(payload);if(error){toast("OTP verify nahi hua: "+error.message);return}toast("Login successful");$("authDialog").close();$("otpVerifyForm").reset();await sessionRefresh()});
+    $("resendOtp").onclick=async()=>{if(!requireClient()||!otpDestination)return;const payload=otpChannel==="email"?{email:otpDestination,options:{shouldCreateUser:true}}:{phone:otpDestination,options:{shouldCreateUser:true}};const {error}=await client.auth.signInWithOtp(payload);toast(error?error.message:"Naya OTP bhej diya gaya.")};
+    $("adminAuthForm").addEventListener("submit",async e=>{e.preventDefault();const {error}=await client.auth.signInWithPassword({email:$("adminEmail").value.trim(),password:$("adminPassword").value});if(error){toast(error.message);return}$("authDialog").close();toast("Admin login successful");await sessionRefresh()});
+    setAuthTab("email");
     $("paymentForm").addEventListener("submit",submitPayment);$("movieForm").addEventListener("submit",addMovie);
     $("copyUpi").onclick=()=>navigator.clipboard?.writeText(cfg.upiId||"").then(()=>toast("UPI ID copied"));
     sessionRefresh();client?.auth.onAuthStateChange(()=>setTimeout(sessionRefresh,0));
   }
   function filterMovies(){const q=$("searchInput").value.toLowerCase(),g=$("genreFilter").value;renderMovieGrid($("movieGrid"),movies.filter(m=>(m.title||"").toLowerCase().includes(q)&&( !g||m.genre===g)))}
-  document.addEventListener("DOMContentLoaded",init);
+  document.addEventListener("DOMContentLoaded",()=>{
+    try { init(); }
+    catch(error) { console.error("Velora initialization failed:",error); const t=$("toast"); if(t){t.textContent="Page setup mein error hai. index.html aur app.js versions check karein.";t.style.display="block";} }
+  });
 })();
